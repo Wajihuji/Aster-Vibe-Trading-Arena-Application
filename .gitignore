@@ -1,0 +1,75 @@
+# Environment and secrets
+.env
+*.env
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+logs/
+*.log
+nohup.out
+
+# Process IDs
+.pids/
+*.pid
+
+# Data files
+data/
+*.parquet
+*.csv
+*.h5
+*.hdf5
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local scripts
+start_all.sh
+stop_all.sh
+start_multi_llm_server.sh
+stop_multi_llm_server.sh
+
+# Nginx configs (user-specific)
+nginx_*.conf
+
+# Backup files
+*.bak
+*.backup

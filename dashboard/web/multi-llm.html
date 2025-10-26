@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Multi-LLM Trading Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --bg: #0f1729;
+        --card: #14213d;
+        --accent: #4f46e5;
+        --positive: #16a34a;
+        --negative: #dc2626;
+        --muted: #94a3b8;
+      }
+
+      body {
+        margin: 0;
+        background: radial-gradient(circle at top, rgba(79, 70, 229, 0.15), transparent 60%), var(--bg);
+        color: #e2e8f0;
+        min-height: 100vh;
+      }
+
+      .wrapper {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+      }
+
+      header {
+        margin-bottom: 32px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 2.25rem;
+        font-weight: 700;
+      }
+
+      .subtitle {
+        color: var(--muted);
+        margin: 8px 0 0 0;
+        max-width: 720px;
+      }
+
+      .refresh-btn {
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 12px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 150ms ease;
+      }
+
+      .refresh-btn:hover {
+        background: #4338ca;
+        transform: translateY(-1px);
+      }
+
+      .refresh-btn:active {
+        transform: translateY(0);
+      }
+
+      .grid {
+        display: grid;
+        gap: 24px;
+      }
+
+      .grid.llm-grid {
+        grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      }
+
+      .card {
+        background: var(--card);
+        border-radius: 18px;
+        padding: 24px;
+        box-shadow: 0 12px 35px rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(148, 163, 184, 0.08);
+        transition: transform 150ms ease, box-shadow 150ms ease;
+      }
+
+      .card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 16px 40px rgba(79, 70, 229, 0.18);
+      }
+
+      .card.combined {
+        border: 2px solid rgba(79, 70, 229, 0.4);
+        background: linear-gradient(135deg, rgba(79, 70, 229, 0.1), var(--card));
+      }
+
+      .llm-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 20px;
+        gap: 12px;
+      }
+
+      .llm-title {
+        flex: 1;
+      }
+
+      .llm-title h2 {
+        margin: 0 0 4px 0;
+        font-size: 1.5rem;
+      }
+
+      .llm-title .model {
+        color: var(--muted);
+        font-size: 0.85rem;
+        font-family: "Monaco", monospace;
+      }
+
+      .status-badge {
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+
+      .status-badge.running {
+        background: rgba(22, 163, 74, 0.2);
+        color: var(--positive);
+      }
+
+      .status-badge.stopped {
+        background: rgba(148, 163, 184, 0.2);
+        color: var(--muted);
+      }
+
+      .metric-grid {
+        display: grid;
+        gap: 16px;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      }
+
+      .metric-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .metric-label {
+        font-size: 0.8rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+
+      .metric-value {
+        font-size: 1.6rem;
+        font-weight: 600;
+      }
+
+      .metric-value.large {
+        font-size: 2rem;
+      }
+
+      .account-id {
+        font-family: "Monaco", monospace;
+        font-size: 0.85rem;
+        color: var(--muted);
+        background: rgba(79, 70, 229, 0.1);
+        padding: 8px 12px;
+        border-radius: 8px;
+        margin-top: 12px;
+        display: inline-block;
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 600;
+        background: rgba(148, 163, 184, 0.12);
+        margin-top: 8px;
+      }
+
+      .tag.positive {
+        color: var(--positive);
+        background: rgba(22, 163, 74, 0.15);
+      }
+
+      .tag.negative {
+        color: var(--negative);
+        background: rgba(220, 38, 38, 0.15);
+      }
+
+      .divider {
+        height: 1px;
+        background: rgba(148, 163, 184, 0.15);
+        margin: 20px 0;
+      }
+
+      .footer {
+        margin-top: 48px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      .loading {
+        text-align: center;
+        padding: 60px 20px;
+        color: var(--muted);
+      }
+
+      .error {
+        background: rgba(220, 38, 38, 0.1);
+        border: 1px solid rgba(220, 38, 38, 0.3);
+        color: #fca5a5;
+        padding: 20px;
+        border-radius: 12px;
+        text-align: center;
+      }
+
+      .chart-container {
+        position: relative;
+        height: 300px;
+        margin-top: 24px;
+      }
+
+      .chart-title {
+        font-size: 1.1rem;
+        font-weight: 600;
+        margin-bottom: 16px;
+        color: #e2e8f0;
+      }
+
+      .positions-table, .trades-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+        font-size: 0.9rem;
+      }
+
+      .positions-table th, .trades-table th {
+        text-align: left;
+        padding: 10px 8px;
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 0.85rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+      }
+
+      .positions-table td, .trades-table td {
+        padding: 12px 8px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      }
+
+      .positions-table tr:hover, .trades-table tr:hover {
+        background: rgba(79, 70, 229, 0.05);
+      }
+
+      .side-badge {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 6px;
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+
+      .side-badge.long {
+        background: rgba(22, 163, 74, 0.15);
+        color: var(--positive);
+      }
+
+      .side-badge.short {
+        background: rgba(220, 38, 38, 0.15);
+        color: var(--negative);
+      }
+
+      .no-data {
+        text-align: center;
+        padding: 24px;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+
+      /* Floating Telegram Feed Window */
+      .telegram-feed {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        width: 500px;
+        max-height: 700px;
+        background: var(--card);
+        border-radius: 18px;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+        border: 1px solid rgba(148, 163, 184, 0.15);
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        transition: transform 0.3s ease, opacity 0.3s ease;
+      }
+
+      .telegram-feed.hidden {
+        transform: translateY(calc(100% + 24px));
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .telegram-feed-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        cursor: move;
+        user-select: none;
+      }
+
+      .telegram-feed-title {
+        font-size: 1rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .telegram-feed-controls {
+        display: flex;
+        gap: 8px;
+      }
+
+      .telegram-feed-btn {
+        background: none;
+        border: none;
+        color: var(--muted);
+        cursor: pointer;
+        padding: 4px 8px;
+        border-radius: 6px;
+        font-size: 1.2rem;
+        transition: all 0.2s;
+      }
+
+      .telegram-feed-btn:hover {
+        background: rgba(79, 70, 229, 0.15);
+        color: var(--accent);
+      }
+
+      .telegram-feed-content {
+        flex: 1;
+        overflow-y: auto;
+        padding: 12px;
+      }
+
+      .telegram-message {
+        padding: 10px 12px;
+        margin-bottom: 8px;
+        border-radius: 10px;
+        background: rgba(148, 163, 184, 0.05);
+        border-left: 3px solid var(--muted);
+        font-size: 0.85rem;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+
+      .telegram-message.sent {
+        border-left-color: var(--positive);
+        background: rgba(22, 163, 74, 0.08);
+      }
+
+      .telegram-message.rate_limited {
+        border-left-color: #f59e0b;
+        background: rgba(245, 158, 11, 0.08);
+        opacity: 0.7;
+      }
+
+      .telegram-message.priority {
+        border-left-color: var(--accent);
+        background: rgba(79, 70, 229, 0.12);
+      }
+
+      .telegram-message-time {
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin-bottom: 6px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+
+      .telegram-message-text {
+        font-size: 0.85rem;
+        line-height: 1.5;
+        color: #e2e8f0;
+      }
+
+      .telegram-message-status {
+        display: inline-block;
+        padding: 2px 6px;
+        border-radius: 4px;
+        font-size: 0.7rem;
+        font-weight: 600;
+        margin-left: 6px;
+      }
+
+      .telegram-message-status.sent {
+        background: rgba(22, 163, 74, 0.2);
+        color: var(--positive);
+      }
+
+      .telegram-message-status.rate_limited {
+        background: rgba(245, 158, 11, 0.2);
+        color: #f59e0b;
+      }
+
+      /* Toggle Button (always visible) */
+      .telegram-toggle-btn {
+        position: fixed;
+        bottom: 24px;
+        right: 24px;
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 14px 20px;
+        border-radius: 50px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 8px 24px rgba(79, 70, 229, 0.4);
+        z-index: 999;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .telegram-toggle-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 32px rgba(79, 70, 229, 0.5);
+      }
+
+      .telegram-toggle-btn.feed-open {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      @media (max-width: 720px) {
+        h1 {
+          font-size: 1.75rem;
+        }
+        .grid.llm-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrapper">
+      <header>
+        <div>
+          <h1>Multi-LLM Trading Dashboard</h1>
+          <p class="subtitle">
+            Compare performance across multiple AI trading models, each with dedicated AsterDEX accounts. Refreshes automatically every 30 seconds.
+          </p>
+        </div>
+        <div style="display: flex; gap: 12px;">
+          <button class="refresh-btn" onclick="clearHistory()" style="background: rgba(220, 38, 38, 0.8);">Clear History</button>
+          <button class="refresh-btn" onclick="refreshBalances()">Refresh Balances</button>
+        </div>
+      </header>
+
+      <div id="content">
+        <div class="loading">Loading multi-LLM data...</div>
+      </div>
+
+      <p class="footer">
+        Multi-LLM mode allows you to run multiple AI models in parallel and compare their trading performance.
+      </p>
+    </div>
+
+    <!-- Telegram Feed Toggle Button -->
+    <button class="telegram-toggle-btn" id="telegram-toggle" onclick="toggleTelegramFeed()">
+      📱 Telegram Feed
+    </button>
+
+    <!-- Floating Telegram Feed Window -->
+    <div class="telegram-feed hidden" id="telegram-feed">
+      <div class="telegram-feed-header">
+        <div class="telegram-feed-title">
+          📱 Telegram Messages
+        </div>
+        <div class="telegram-feed-controls">
+          <button class="telegram-feed-btn" onclick="refreshTelegramFeed()" title="Refresh">🔄</button>
+          <button class="telegram-feed-btn" onclick="toggleTelegramFeed()" title="Close">✕</button>
+        </div>
+      </div>
+      <div class="telegram-feed-content" id="telegram-feed-content">
+        <div class="loading">Loading messages...</div>
+      </div>
+    </div>
+
+    <script>
+      const formatterUSD = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      });
+
+      const formatterPercent = new Intl.NumberFormat("en-US", {
+        style: "percent",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+
+      const formatterNumber = new Intl.NumberFormat("en-US", {
+        maximumFractionDigits: 2,
+      });
+
+      let refreshing = false;
+      let balanceChart = null;
+      let pnlChart = null;
+
+      // Historical data tracking (stored in browser localStorage)
+      const historyKey = 'multi_llm_history';
+      const maxHistoryPoints = 50; // Keep last 50 data points
+
+      function getHistory() {
+        const stored = localStorage.getItem(historyKey);
+        return stored ? JSON.parse(stored) : { timestamps: [], instances: {} };
+      }
+
+      function saveHistory(history) {
+        localStorage.setItem(historyKey, JSON.stringify(history));
+      }
+
+      function addHistoryPoint(data) {
+        const history = getHistory();
+        const now = new Date().toLocaleTimeString();
+
+        history.timestamps.push(now);
+
+        data.instances.forEach(instance => {
+          if (!history.instances[instance.name]) {
+            history.instances[instance.name] = {
+              equity: [],
+              pnl: []
+            };
+          }
+          history.instances[instance.name].equity.push(instance.current_equity);
+          history.instances[instance.name].pnl.push(instance.total_pnl_usd);
+        });
+
+        // Limit history size
+        if (history.timestamps.length > maxHistoryPoints) {
+          history.timestamps = history.timestamps.slice(-maxHistoryPoints);
+          Object.keys(history.instances).forEach(name => {
+            history.instances[name].equity = history.instances[name].equity.slice(-maxHistoryPoints);
+            history.instances[name].pnl = history.instances[name].pnl.slice(-maxHistoryPoints);
+          });
+        }
+
+        saveHistory(history);
+        return history;
+      }
+
+      function initializeCharts(data) {
+        const chartDefaults = {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#e2e8f0' }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.1)' }
+            },
+            y: {
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(148, 163, 184, 0.1)' }
+            }
+          }
+        };
+
+        // Balance chart
+        const balanceCtx = document.getElementById('balanceChart');
+        if (balanceCtx && !balanceChart) {
+          balanceChart = new Chart(balanceCtx, {
+            type: 'line',
+            data: {
+              labels: [],
+              datasets: []
+            },
+            options: {
+              ...chartDefaults,
+              scales: {
+                ...chartDefaults.scales,
+                y: {
+                  ...chartDefaults.scales.y,
+                  beginAtZero: false,
+                  title: {
+                    display: true,
+                    text: 'Balance (USD)',
+                    color: '#e2e8f0'
+                  }
+                }
+              }
+            }
+          });
+        }
+
+        // P/L chart
+        const pnlCtx = document.getElementById('pnlChart');
+        if (pnlCtx && !pnlChart) {
+          pnlChart = new Chart(pnlCtx, {
+            type: 'bar',
+            data: {
+              labels: [],
+              datasets: [{
+                label: 'Profit/Loss',
+                data: [],
+                backgroundColor: []
+              }]
+            },
+            options: {
+              ...chartDefaults,
+              scales: {
+                ...chartDefaults.scales,
+                y: {
+                  ...chartDefaults.scales.y,
+                  beginAtZero: true,
+                  title: {
+                    display: true,
+                    text: 'P/L (USD)',
+                    color: '#e2e8f0'
+                  }
+                }
+              }
+            }
+          });
+        }
+      }
+
+      function updateCharts(data) {
+        const history = addHistoryPoint(data);
+
+        const colors = [
+          { main: 'rgb(79, 70, 229)', bg: 'rgba(79, 70, 229, 0.5)' },
+          { main: 'rgb(236, 72, 153)', bg: 'rgba(236, 72, 153, 0.5)' },
+          { main: 'rgb(34, 197, 94)', bg: 'rgba(34, 197, 94, 0.5)' },
+          { main: 'rgb(251, 146, 60)', bg: 'rgba(251, 146, 60, 0.5)' }
+        ];
+
+        // Update balance chart
+        if (balanceChart) {
+          balanceChart.data.labels = history.timestamps;
+          balanceChart.data.datasets = data.instances.map((instance, idx) => ({
+            label: instance.name,
+            data: history.instances[instance.name]?.equity || [],
+            borderColor: colors[idx % colors.length].main,
+            backgroundColor: colors[idx % colors.length].bg,
+            tension: 0.3,
+            fill: true
+          }));
+          balanceChart.update('none');
+        }
+
+        // Update P/L chart
+        if (pnlChart) {
+          pnlChart.data.labels = data.instances.map(i => i.name);
+          pnlChart.data.datasets[0].data = data.instances.map(i => i.total_pnl_usd);
+          pnlChart.data.datasets[0].backgroundColor = data.instances.map(i =>
+            i.total_pnl_usd >= 0 ? 'rgba(22, 163, 74, 0.8)' : 'rgba(220, 38, 38, 0.8)'
+          );
+          pnlChart.update('none');
+        }
+      }
+
+      function clearHistory() {
+        if (confirm('Clear all chart history? This cannot be undone.')) {
+          localStorage.removeItem(historyKey);
+          if (balanceChart) {
+            balanceChart.data.labels = [];
+            balanceChart.data.datasets = [];
+            balanceChart.update();
+          }
+          if (pnlChart) {
+            pnlChart.data.labels = [];
+            pnlChart.data.datasets[0].data = [];
+            pnlChart.update();
+          }
+          alert('Chart history cleared!');
+        }
+      }
+
+      async function refreshBalances() {
+        if (refreshing) return;
+        refreshing = true;
+        try {
+          const response = await fetch("/multi-llm/refresh-balances", {
+            method: "POST",
+          });
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          await loadData();
+        } catch (error) {
+          console.error("Failed to refresh balances:", error);
+        } finally {
+          refreshing = false;
+        }
+      }
+
+      async function loadData() {
+        const content = document.getElementById("content");
+
+        try {
+          // Check if multi-LLM is enabled
+          const enabledResponse = await fetch("/multi-llm/enabled");
+          const enabledData = await enabledResponse.json();
+
+          if (!enabledData.enabled) {
+            content.innerHTML = `
+              <div class="error">
+                <h2>Multi-LLM Mode Not Enabled</h2>
+                <p>Please enable multi-LLM mode in your configuration to use this dashboard.</p>
+              </div>
+            `;
+            return;
+          }
+
+          // Fetch comparison data
+          const comparisonResponse = await fetch("/multi-llm/comparison");
+          if (!comparisonResponse.ok) {
+            throw new Error(`HTTP ${comparisonResponse.status}`);
+          }
+          const data = await comparisonResponse.json();
+
+          renderDashboard(data);
+        } catch (error) {
+          console.error("Failed to load data:", error);
+          content.innerHTML = `
+            <div class="error">
+              <h2>Failed to Load Data</h2>
+              <p>${error.message}</p>
+            </div>
+          `;
+        }
+      }
+
+      function renderDashboard(data) {
+        const content = document.getElementById("content");
+
+        // Render combined stats card
+        const combinedHTML = `
+          <div class="card combined">
+            <div class="llm-header">
+              <div class="llm-title">
+                <h2>Combined Performance</h2>
+                <div class="model">Aggregated metrics across all ${data.combined.instance_count} LLM instances</div>
+              </div>
+            </div>
+
+            <div class="metric-grid">
+              <div class="metric-item">
+                <div class="metric-label">Total Equity</div>
+                <div class="metric-value large">${formatterUSD.format(data.combined.total_equity)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Combined ROI</div>
+                <div class="metric-value ${data.combined.combined_roi_pct >= 0 ? 'positive' : 'negative'}">
+                  ${formatterPercent.format(data.combined.combined_roi_pct / 100)}
+                </div>
+                <div class="tag ${data.combined.combined_roi_pct >= 0 ? 'positive' : 'negative'}">
+                  ${data.combined.combined_roi_pct >= 0 ? '↑ Profit' : '↓ Loss'}
+                </div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Total PnL</div>
+                <div class="metric-value">${formatterUSD.format(data.combined.total_pnl_usd)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Total Trades</div>
+                <div class="metric-value">${data.combined.total_trades}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Win Rate</div>
+                <div class="metric-value">${formatterPercent.format(data.combined.combined_win_rate / 100)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Total API Cost</div>
+                <div class="metric-value">${formatterUSD.format(data.combined.total_api_cost_usd)}</div>
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Render individual LLM cards
+        const instancesHTML = data.instances.map(instance => `
+          <div class="card">
+            <div class="llm-header">
+              <div class="llm-title">
+                <h2>${instance.name}</h2>
+                <div class="model">${instance.model}</div>
+              </div>
+              <div class="status-badge ${instance.is_running ? 'running' : 'stopped'}">
+                ${instance.is_running ? '● Running' : '○ Stopped'}
+              </div>
+            </div>
+
+            <div class="account-id">
+              Account: ${instance.account_id}
+            </div>
+
+            <div style="margin-top: 16px;">
+              <button onclick="toggleAgentLogic('${instance.name}')"
+                      style="background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 500;">
+                📋 View Agent Logic & Prompts
+              </button>
+            </div>
+
+            <div id="agent-logic-${instance.name}" class="agent-logic-section" style="display: none; margin-top: 16px;">
+              <div class="loading" style="padding: 20px; font-size: 0.9rem;">Loading agent logic...</div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="metric-grid">
+              <div class="metric-item">
+                <div class="metric-label">Current Equity</div>
+                <div class="metric-value">${formatterUSD.format(instance.current_equity)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Starting Equity</div>
+                <div class="metric-value">${formatterUSD.format(instance.starting_equity)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">ROI</div>
+                <div class="metric-value ${instance.roi_pct >= 0 ? 'positive' : 'negative'}">
+                  ${formatterPercent.format(instance.roi_pct / 100)}
+                </div>
+                <div class="tag ${instance.roi_pct >= 0 ? 'positive' : 'negative'}">
+                  ${instance.roi_pct >= 0 ? '↑ Profit' : '↓ Loss'}
+                </div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Total PnL</div>
+                <div class="metric-value">${formatterUSD.format(instance.total_pnl_usd)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Total Trades</div>
+                <div class="metric-value">${instance.total_trades}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Win Rate</div>
+                <div class="metric-value">${formatterPercent.format(instance.win_rate / 100)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">Profit Factor</div>
+                <div class="metric-value">${formatterNumber.format(instance.profit_factor)}</div>
+              </div>
+
+              <div class="metric-item">
+                <div class="metric-label">API Cost</div>
+                <div class="metric-value">${formatterUSD.format(instance.total_api_cost_usd)}</div>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- Live Positions Section -->
+            <div id="positions-${instance.name}" class="positions-section">
+              <div class="section-header">
+                <h3 style="margin: 0; font-size: 1.1rem;">Live Positions</h3>
+              </div>
+              <div class="loading" style="padding: 20px; font-size: 0.9rem;">Loading positions...</div>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- Trade History Section -->
+            <div id="trades-${instance.name}" class="trades-section">
+              <div class="section-header">
+                <h3 style="margin: 0; font-size: 1.1rem;">Trade History (Last 10)</h3>
+              </div>
+              <div class="loading" style="padding: 20px; font-size: 0.9rem;">Loading trades...</div>
+            </div>
+          </div>
+        `).join('');
+
+        content.innerHTML = `
+          ${combinedHTML}
+
+          <div class="card" style="margin-top: 32px;">
+            <div class="chart-title">Balance Over Time</div>
+            <div class="chart-container">
+              <canvas id="balanceChart"></canvas>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top: 24px;">
+            <div class="chart-title">Profit/Loss Comparison</div>
+            <div class="chart-container">
+              <canvas id="pnlChart"></canvas>
+            </div>
+          </div>
+
+          <div class="grid llm-grid" style="margin-top: 32px;">
+            ${instancesHTML}
+          </div>
+        `;
+
+        // Initialize charts after DOM is updated
+        setTimeout(() => {
+          initializeCharts(data);
+          updateCharts(data);
+          // Load positions and trades for each instance
+          loadPositionsAndTrades(data.instances);
+        }, 100);
+      }
+
+      async function loadPositionsAndTrades(instances) {
+        for (const instance of instances) {
+          await loadPositions(instance.name);
+          await loadTrades(instance.name);
+        }
+      }
+
+      async function loadPositions(instanceName) {
+        const container = document.getElementById(`positions-${instanceName}`);
+        if (!container) return;
+
+        try {
+          const response = await fetch(`/multi-llm/positions/${instanceName}`);
+          const data = await response.json();
+
+          if (data.positions.length === 0) {
+            container.innerHTML = `
+              <div class="section-header">
+                <h3 style="margin: 0; font-size: 1.1rem;">Live Positions</h3>
+              </div>
+              <div class="no-data">No open positions</div>
+            `;
+            return;
+          }
+
+          const positionsHTML = data.positions.map(pos => {
+            const pnlClass = pos.unrealized_pnl >= 0 ? 'positive' : 'negative';
+            const sideClass = pos.side.toLowerCase();
+            const totalValue = pos.size * pos.current_price;
+
+            return `
+              <tr>
+                <td><strong>${pos.symbol}</strong></td>
+                <td><span class="side-badge ${sideClass}">${pos.side}</span></td>
+                <td>${formatterUSD.format(totalValue)}</td>
+                <td>${formatterUSD.format(pos.entry_price)}</td>
+                <td>${formatterUSD.format(pos.current_price)}</td>
+                <td class="${pnlClass}"><strong>${formatterUSD.format(pos.unrealized_pnl)}</strong></td>
+                <td class="${pnlClass}">${formatterPercent.format(pos.unrealized_pnl_pct / 100)}</td>
+                <td>${pos.leverage}x</td>
+              </tr>
+            `;
+          }).join('');
+
+          container.innerHTML = `
+            <div class="section-header">
+              <h3 style="margin: 0; font-size: 1.1rem;">Live Positions (${data.positions.length})</h3>
+            </div>
+            <table class="positions-table">
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Side</th>
+                  <th>Size (USD)</th>
+                  <th>Entry</th>
+                  <th>Current</th>
+                  <th>P&L</th>
+                  <th>P&L %</th>
+                  <th>Leverage</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${positionsHTML}
+              </tbody>
+            </table>
+          `;
+        } catch (error) {
+          console.error(`Failed to load positions for ${instanceName}:`, error);
+          container.innerHTML = `
+            <div class="section-header">
+              <h3 style="margin: 0; font-size: 1.1rem;">Live Positions</h3>
+            </div>
+            <div class="no-data" style="color: var(--negative);">Failed to load positions</div>
+          `;
+        }
+      }
+
+      async function loadTrades(instanceName) {
+        const container = document.getElementById(`trades-${instanceName}`);
+        if (!container) return;
+
+        try {
+          const response = await fetch(`/multi-llm/trades/${instanceName}?limit=10`);
+          const data = await response.json();
+
+          if (data.trades.length === 0) {
+            container.innerHTML = `
+              <div class="section-header">
+                <h3 style="margin: 0; font-size: 1.1rem;">Trade History</h3>
+              </div>
+              <div class="no-data">No trade history yet</div>
+            `;
+            return;
+          }
+
+          const tradesHTML = data.trades.map(trade => {
+            const pnlClass = trade.pnl_usd >= 0 ? 'positive' : 'negative';
+            const sideClass = trade.side.toLowerCase();
+            const totalValue = trade.size * trade.entry_price;
+
+            return `
+              <tr>
+                <td><strong>${trade.symbol}</strong></td>
+                <td><span class="side-badge ${sideClass}">${trade.side}</span></td>
+                <td>${formatterUSD.format(totalValue)}</td>
+                <td>${formatterUSD.format(trade.entry_price)}</td>
+                <td>${formatterUSD.format(trade.exit_price)}</td>
+                <td class="${pnlClass}"><strong>${formatterUSD.format(trade.pnl_usd)}</strong></td>
+                <td class="${pnlClass}">${formatterPercent.format(trade.pnl_pct / 100)}</td>
+                <td>${trade.duration_minutes}m</td>
+              </tr>
+            `;
+          }).join('');
+
+          container.innerHTML = `
+            <div class="section-header">
+              <h3 style="margin: 0; font-size: 1.1rem;">Trade History (Last ${data.trades.length})</h3>
+            </div>
+            <table class="trades-table">
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Side</th>
+                  <th>Size (USD)</th>
+                  <th>Entry</th>
+                  <th>Exit</th>
+                  <th>P&L</th>
+                  <th>P&L %</th>
+                  <th>Duration</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tradesHTML}
+              </tbody>
+            </table>
+          `;
+        } catch (error) {
+          console.error(`Failed to load trades for ${instanceName}:`, error);
+          container.innerHTML = `
+            <div class="section-header">
+              <h3 style="margin: 0; font-size: 1.1rem;">Trade History</h3>
+            </div>
+            <div class="no-data" style="color: var(--negative);">Failed to load trade history</div>
+          `;
+        }
+      }
+
+      // Agent Logic Functions
+      const agentLogicCache = {};
+      const agentLogicVisible = {};
+
+      async function toggleAgentLogic(instanceName) {
+        const container = document.getElementById(`agent-logic-${instanceName}`);
+
+        // Toggle visibility
+        if (agentLogicVisible[instanceName]) {
+          container.style.display = 'none';
+          agentLogicVisible[instanceName] = false;
+          return;
+        }
+
+        container.style.display = 'block';
+        agentLogicVisible[instanceName] = true;
+
+        // Load data if not cached
+        if (!agentLogicCache[instanceName]) {
+          await loadAgentLogic(instanceName);
+        }
+      }
+
+      async function loadAgentLogic(instanceName) {
+        const container = document.getElementById(`agent-logic-${instanceName}`);
+
+        try {
+          const response = await fetch(`/multi-llm/agent-logic/${instanceName}`);
+          if (!response.ok) throw new Error('Failed to fetch agent logic');
+
+          const data = await response.json();
+          agentLogicCache[instanceName] = data;
+
+          // Render agent logic
+          container.innerHTML = `
+            <div style="background: rgba(30, 41, 59, 0.5); border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 8px; padding: 20px;">
+              <!-- Current Positions -->
+              <div style="margin-bottom: 24px;">
+                <h4 style="margin: 0 0 12px 0; color: #e2e8f0; font-size: 1rem;">
+                  📊 Current Positions (${data.position_count})
+                </h4>
+                ${data.current_positions.length > 0 ? `
+                  <div style="overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+                      <thead>
+                        <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.2);">
+                          <th style="text-align: left; padding: 8px; color: var(--muted);">Symbol</th>
+                          <th style="text-align: left; padding: 8px; color: var(--muted);">Side</th>
+                          <th style="text-align: right; padding: 8px; color: var(--muted);">Size</th>
+                          <th style="text-align: right; padding: 8px; color: var(--muted);">Entry</th>
+                          <th style="text-align: right; padding: 8px; color: var(--muted);">Current</th>
+                          <th style="text-align: right; padding: 8px; color: var(--muted);">PnL</th>
+                          <th style="text-align: center; padding: 8px; color: var(--muted);">Leverage</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${data.current_positions.map(pos => `
+                          <tr style="border-bottom: 1px solid rgba(148, 163, 184, 0.1);">
+                            <td style="padding: 8px; font-weight: 600;">${pos.symbol}</td>
+                            <td style="padding: 8px;">
+                              <span style="color: ${pos.side === 'LONG' ? 'var(--positive)' : 'var(--negative)'};">
+                                ${pos.side}
+                              </span>
+                            </td>
+                            <td style="padding: 8px; text-align: right;">${formatterNumber.format(pos.size)}</td>
+                            <td style="padding: 8px; text-align: right;">${formatterUSD.format(pos.entry_price)}</td>
+                            <td style="padding: 8px; text-align: right;">${formatterUSD.format(pos.current_price)}</td>
+                            <td style="padding: 8px; text-align: right; color: ${pos.unrealized_pnl >= 0 ? 'var(--positive)' : 'var(--negative)'};">
+                              ${formatterUSD.format(pos.unrealized_pnl)}
+                            </td>
+                            <td style="padding: 8px; text-align: center;">${pos.leverage}x</td>
+                          </tr>
+                        `).join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                ` : `<div style="color: var(--muted); font-size: 0.9rem; padding: 8px 0;">No open positions</div>`}
+              </div>
+
+              <!-- Decision Flow -->
+              <div style="margin-bottom: 24px;">
+                <h4 style="margin: 0 0 12px 0; color: #e2e8f0; font-size: 1rem;">🧠 Decision Flow</h4>
+                <div style="background: rgba(15, 23, 42, 0.5); border-radius: 6px; padding: 12px;">
+                  ${data.strategy.decision_flow.map(step => `
+                    <div style="color: #94a3b8; font-size: 0.85rem; line-height: 1.6; margin-bottom: 6px;">
+                      ${step}
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- Screening Config -->
+              <div style="margin-bottom: 24px;">
+                <h4 style="margin: 0 0 12px 0; color: #e2e8f0; font-size: 1rem;">🔍 Screening Criteria</h4>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Min Confidence</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${data.strategy.screening.min_confidence}%</div>
+                  </div>
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Min ATR %</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${(data.strategy.screening.atr_min_pct * 100).toFixed(2)}%</div>
+                  </div>
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Min Volume USD</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${formatterUSD.format(data.strategy.screening.volume_min_usd)}</div>
+                  </div>
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Funding Range</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${(data.strategy.screening.funding_range[0] * 100).toFixed(3)}% to ${(data.strategy.screening.funding_range[1] * 100).toFixed(3)}%</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Risk Management -->
+              <div style="margin-bottom: 24px;">
+                <h4 style="margin: 0 0 12px 0; color: #e2e8f0; font-size: 1rem;">⚠️ Risk Management</h4>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Max Trade Risk %</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${data.strategy.risk_management.max_trade_risk_pct.toFixed(1)}%</div>
+                  </div>
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Max Leverage</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${data.strategy.risk_management.max_leverage}x</div>
+                  </div>
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Max Open Positions</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${data.strategy.risk_management.max_open_positions}</div>
+                  </div>
+                  <div style="background: rgba(15, 23, 42, 0.5); padding: 10px; border-radius: 6px;">
+                    <div style="color: var(--muted); font-size: 0.75rem; margin-bottom: 4px;">Daily Drawdown Halt</div>
+                    <div style="color: #e2e8f0; font-weight: 600;">${data.strategy.risk_management.daily_drawdown_halt_pct.toFixed(1)}%</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Prompts -->
+              <div>
+                <h4 style="margin: 0 0 12px 0; color: #e2e8f0; font-size: 1rem;">💬 LLM Prompts</h4>
+                ${['screen', 'analyze', 'decide'].map(promptType => {
+                  const prompt = data.prompts[promptType];
+                  return `
+                    <details style="margin-bottom: 12px; background: rgba(15, 23, 42, 0.5); border-radius: 6px; padding: 12px;">
+                      <summary style="cursor: pointer; font-weight: 600; color: #60a5fa; font-size: 0.9rem;">
+                        ${prompt.name.toUpperCase()} - ${prompt.description}
+                      </summary>
+                      <div style="margin-top: 12px; padding: 12px; background: rgba(0, 0, 0, 0.3); border-radius: 4px; overflow-x: auto;">
+                        <pre style="margin: 0; color: #94a3b8; font-size: 0.75rem; white-space: pre-wrap; word-wrap: break-word; font-family: 'Monaco', 'Courier New', monospace; line-height: 1.5;">${prompt.full_template}</pre>
+                      </div>
+                    </details>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          `;
+        } catch (error) {
+          console.error(`Failed to load agent logic for ${instanceName}:`, error);
+          container.innerHTML = `
+            <div style="color: var(--negative); padding: 20px; text-align: center;">
+              Failed to load agent logic
+            </div>
+          `;
+        }
+      }
+
+      // Telegram Feed Functions
+      function toggleTelegramFeed() {
+        const feed = document.getElementById('telegram-feed');
+        const toggleBtn = document.getElementById('telegram-toggle');
+
+        feed.classList.toggle('hidden');
+        toggleBtn.classList.toggle('feed-open');
+
+        if (!feed.classList.contains('hidden')) {
+          loadTelegramMessages();
+        }
+      }
+
+      async function loadTelegramMessages() {
+        const container = document.getElementById('telegram-feed-content');
+
+        try {
+          const response = await fetch('/multi-llm/telegram-messages?limit=50');
+          const data = await response.json();
+
+          if (data.messages.length === 0) {
+            container.innerHTML = '<div class="no-data">No messages yet</div>';
+            return;
+          }
+
+          const messagesHTML = data.messages.map(msg => {
+            const statusClass = msg.status;
+            const priorityClass = msg.priority ? 'priority' : '';
+            const statusBadge = msg.status === 'sent'
+              ? `<span class="telegram-message-status sent">SENT</span>`
+              : msg.status === 'rate_limited'
+              ? `<span class="telegram-message-status rate_limited">SKIPPED</span>`
+              : '';
+
+            // Decode escaped newlines and format text properly
+            const formattedText = msg.text
+              .replace(/\\n/g, '\n')
+              .replace(/\\t/g, '  ')
+              .trim();
+
+            return `
+              <div class="telegram-message ${statusClass} ${priorityClass}">
+                <div class="telegram-message-time">
+                  <span>${msg.datetime}</span>
+                  ${statusBadge}
+                </div>
+                <div class="telegram-message-text">${formattedText}</div>
+              </div>
+            `;
+          }).join('');
+
+          container.innerHTML = messagesHTML;
+        } catch (error) {
+          console.error('Failed to load Telegram messages:', error);
+          container.innerHTML = '<div class="no-data" style="color: var(--negative);">Failed to load messages</div>';
+        }
+      }
+
+      function refreshTelegramFeed() {
+        loadTelegramMessages();
+      }
+
+      // Initial load
+      loadData();
+
+      // Auto-refresh every 30 seconds
+      setInterval(() => {
+        loadData();
+        // Also refresh Telegram feed if it's open
+        const feed = document.getElementById('telegram-feed');
+        if (feed && !feed.classList.contains('hidden')) {
+          loadTelegramMessages();
+        }
+      }, 30000);
+    </script>
+  </body>
+</html>

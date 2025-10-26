@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Trading Dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --bg: #0f1729;
+        --card: #14213d;
+        --accent: #4f46e5;
+        --positive: #16a34a;
+        --negative: #dc2626;
+        --muted: #94a3b8;
+      }
+
+      body {
+        margin: 0;
+        background: radial-gradient(circle at top, rgba(79, 70, 229, 0.15), transparent 60%), var(--bg);
+        color: #e2e8f0;
+        min-height: 100vh;
+      }
+
+      .wrapper {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 32px 24px 64px;
+      }
+
+      header {
+        margin-bottom: 32px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 2.25rem;
+        font-weight: 700;
+      }
+
+      .subtitle {
+        color: var(--muted);
+        margin: 0;
+        max-width: 720px;
+      }
+
+      .grid {
+        display: grid;
+        gap: 18px;
+      }
+
+      .grid.summary {
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      }
+
+      .card {
+        background: var(--card);
+        border-radius: 18px;
+        padding: 20px;
+        box-shadow: 0 12px 35px rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(16px);
+        border: 1px solid rgba(148, 163, 184, 0.08);
+        transition: transform 150ms ease, box-shadow 150ms ease;
+      }
+
+      .card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 16px 40px rgba(79, 70, 229, 0.18);
+      }
+
+      .metric-label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      .metric-value {
+        font-size: 1.9rem;
+        font-weight: 600;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 12px 16px;
+      }
+
+      thead {
+        background: rgba(79, 70, 229, 0.12);
+        color: #e0e7ff;
+      }
+
+      tbody tr:nth-child(every) {
+        background: rgba(20, 33, 61, 0.35);
+      }
+
+      tbody tr:nth-child(2n) {
+        background: rgba(20, 33, 61, 0.55);
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        background: rgba(148, 163, 184, 0.12);
+      }
+
+      .tag.positive {
+        color: var(--positive);
+        background: rgba(22, 163, 74, 0.1);
+      }
+
+      .tag.negative {
+        color: var(--negative);
+        background: rgba(220, 38, 38, 0.1);
+      }
+
+      .sparkline {
+        position: relative;
+        height: 40px;
+        width: 100%;
+      }
+
+      .footer {
+        margin-top: 48px;
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 20px;
+        flex-wrap: wrap;
+      }
+
+      .controls label {
+        font-size: 0.85rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+
+      .controls select {
+        appearance: none;
+        background: var(--card);
+        color: #e2e8f0;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 12px;
+        padding: 8px 36px 8px 14px;
+        font-size: 0.95rem;
+        position: relative;
+        min-width: 200px;
+      }
+
+      .controls select:focus {
+        outline: 2px solid rgba(79, 70, 229, 0.6);
+        outline-offset: 2px;
+      }
+
+      .card.selectable {
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+
+      .card.selectable:hover {
+        border-color: rgba(79, 70, 229, 0.45);
+      }
+
+      .card.selectable.active {
+        border-color: rgba(79, 70, 229, 0.85);
+        box-shadow: 0 16px 45px rgba(79, 70, 229, 0.25);
+      }
+
+      .metric-grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        margin-top: 14px;
+      }
+
+      .metric-item span {
+        display: block;
+      }
+
+      .metric-item .metric-label {
+        margin-bottom: 2px;
+      }
+
+      .metric-item .metric-value {
+        font-size: 1.4rem;
+      }
+
+      .metric-item .tag {
+        margin-top: 6px;
+        width: fit-content;
+      }
+
+      .chart-card {
+        margin-top: 32px;
+        position: relative;
+      }
+
+      .chart-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .chart-header h2 {
+        margin: 0;
+      }
+
+      .chart-header .muted {
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+
+      canvas {
+        width: 100%;
+        height: 240px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.65);
+      }
+
+      .legend {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .legend-color {
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+      }
+
+      @media (max-width: 720px) {
+        h1 {
+          font-size: 1.75rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrapper">
+      <header>
+        <h1>AI Trading Control Room</h1>
+        <p class="subtitle">
+          Live snapshot of capital, open risk, and recent venue activity. Metrics are refreshed automatically every 15 seconds.
+        </p>
+      </header>
+
+      <div class="controls">
+        <label for="venue-filter">Venue Scope</label>
+        <select id="venue-filter">
+          <option value="">All Venues</option>
+        </select>
+      </div>
+
+      <section class="grid summary" id="summary-grid"></section>
+
+      <section class="card chart-card">
+        <div class="chart-header">
+          <h2 style="margin: 0;">Equity Timeline</h2>
+          <span class="muted" id="equity-subtitle">Rolling 24h snapshot by venue</span>
+        </div>
+        <canvas id="equity-chart"></canvas>
+        <div class="legend" id="equity-legend"></div>
+      </section>
+
+      <section class="grid" style="margin-top: 32px; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));">
+        <div class="card" style="overflow-x: auto;">
+          <h2 style="margin-top: 0;">Open Positions</h2>
+          <table id="positions-table">
+            <thead>
+              <tr>
+                <th>Venue</th>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Size</th>
+                <th>Entry</th>
+                <th>Mark</th>
+                <th>PnL</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <div class="card" style="overflow-x: auto;">
+          <h2 style="margin-top: 0;">Recent Trades</h2>
+          <table id="trades-table">
+            <thead>
+              <tr>
+                <th>Venue</th>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th>Size</th>
+                <th>Price</th>
+                <th>Fee</th>
+                <th>Time</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="footer">
+        Replace stub metrics with live data feeds by wiring Redis/ClickHouse readers into the dashboard API.
+      </p>
+    </div>
+
+    <script>
+      const formatterUSD = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      });
+
+      const formatterNumber = new Intl.NumberFormat("en-US", {
+        maximumFractionDigits: 2,
+      });
+
+      const baseColors = {
+        total: "#facc15",
+        hyperliquid: "#38bdf8",
+        aster: "#c084fc",
+      };
+
+      const fallbackPalette = ["#34d399", "#fb7185", "#f97316", "#f472b6", "#60a5fa", "#f9a8d4"];
+      const dynamicColors = {};
+
+      const state = {
+        currentVenue: "",
+        venues: [],
+        refreshing: false,
+      };
+
+      let latestSeries = [];
+
+      const summaryGrid = document.getElementById("summary-grid");
+      const positionsTable = document.getElementById("positions-table");
+      const tradesTable = document.getElementById("trades-table");
+      const venueSelect = document.getElementById("venue-filter");
+      const equityCanvas = document.getElementById("equity-chart");
+      const legendEl = document.getElementById("equity-legend");
+      const subtitleEl = document.getElementById("equity-subtitle");
+
+      venueSelect.addEventListener("change", (event) => {
+        state.currentVenue = event.target.value;
+        refresh();
+      });
+
+      function getLineColor(venue) {
+        if (baseColors[venue]) {
+          return baseColors[venue];
+        }
+        if (!dynamicColors[venue]) {
+          const index = Object.keys(dynamicColors).length % fallbackPalette.length;
+          dynamicColors[venue] = fallbackPalette[index];
+        }
+        return dynamicColors[venue];
+      }
+
+      async function fetchJSON(path) {
+        const res = await fetch(path);
+        if (!res.ok) {
+          throw new Error(`Request failed: ${res.status}`);
+        }
+        return res.json();
+      }
+
+      function formatRelative(isoString) {
+        const date = new Date(isoString);
+        if (Number.isNaN(date.getTime())) {
+          return "n/a";
+        }
+        const diff = Date.now() - date.getTime();
+        if (diff < 5_000 && diff > -1_000) {
+          return "just now";
+        }
+        const absDiff = Math.abs(diff);
+        if (absDiff < 60_000) {
+          const seconds = Math.round(absDiff / 1_000);
+          return `${seconds}s ago`;
+        }
+        const minutes = Math.round(absDiff / 60_000);
+        if (minutes < 60) {
+          return `${minutes}m ago`;
+        }
+        const hours = Math.round(minutes / 60);
+        if (hours < 48) {
+          return `${hours}h ago`;
+        }
+        const days = Math.round(hours / 24);
+        return `${days}d ago`;
+      }
+
+      function updateVenueFilter(summary) {
+        const venues = summary.venues.map((v) => v.venue).sort();
+        const changed =
+          venues.length !== state.venues.length || venues.some((v, idx) => v !== state.venues[idx]);
+        if (changed) {
+          state.venues = venues;
+          const previous = state.currentVenue;
+          venueSelect.innerHTML = "";
+          const optionAll = document.createElement("option");
+          optionAll.value = "";
+          optionAll.textContent = "All Venues";
+          venueSelect.appendChild(optionAll);
+          summary.venues.forEach((venue) => {
+            const option = document.createElement("option");
+            option.value = venue.venue;
+            option.textContent = venue.label;
+            venueSelect.appendChild(option);
+          });
+          if (previous && !venues.includes(previous)) {
+            state.currentVenue = "";
+          }
+        }
+        if (venueSelect.value !== state.currentVenue) {
+          venueSelect.value = state.currentVenue;
+        }
+      }
+
+      function buildMetric(label, value, format, showTag = false) {
+        return { label, value, format, showTag };
+      }
+
+      function renderSummary(summary) {
+        updateVenueFilter(summary);
+
+        const cards = [
+          {
+            key: "",
+            title: "All Venues",
+            updatedAt: summary.as_of,
+            metrics: summary.totals,
+          },
+          ...summary.venues.map((venue) => ({
+            key: venue.venue,
+            title: venue.label,
+            updatedAt: venue.last_updated,
+            metrics: venue,
+          })),
+        ];
+
+        summaryGrid.innerHTML = "";
+
+        cards.forEach((card) => {
+          const cardEl = document.createElement("div");
+          cardEl.className = "card summary-card selectable";
+          if (state.currentVenue === card.key || (!state.currentVenue && card.key === "")) {
+            cardEl.classList.add("active");
+          }
+          cardEl.addEventListener("click", () => {
+            state.currentVenue = card.key;
+            venueSelect.value = card.key;
+            refresh();
+          });
+
+          const heading = document.createElement("div");
+          heading.style.display = "flex";
+          heading.style.justifyContent = "space-between";
+          heading.style.alignItems = "baseline";
+          heading.style.gap = "12px";
+
+          const titleEl = document.createElement("h2");
+          titleEl.textContent = card.title;
+          titleEl.style.margin = "0";
+          titleEl.style.fontSize = "1.3rem";
+
+          const updatedEl = document.createElement("div");
+          updatedEl.className = "metric-label";
+          updatedEl.textContent = `Updated ${formatRelative(card.updatedAt)}`;
+
+          heading.appendChild(titleEl);
+          heading.appendChild(updatedEl);
+          cardEl.appendChild(heading);
+
+          const metrics = [
+            buildMetric("Equity", card.metrics.equity_usd, "usd"),
+            buildMetric("Available", card.metrics.available_usd, "usd"),
+            buildMetric("24h Realized PnL", card.metrics.daily_realized_pnl, "usd", true),
+            buildMetric("24h Unrealized PnL", card.metrics.daily_unrealized_pnl, "usd", true),
+            buildMetric("24h Volume", card.metrics.daily_volume, "usd"),
+            buildMetric("Open Positions", card.metrics.open_positions, "number"),
+            buildMetric("Live Orders", card.metrics.live_orders, "number"),
+          ];
+
+          const grid = document.createElement("div");
+          grid.className = "metric-grid";
+
+          metrics.forEach((metric) => {
+            const metricEl = document.createElement("div");
+            metricEl.className = "metric-item";
+
+            const labelEl = document.createElement("div");
+            labelEl.className = "metric-label";
+            labelEl.textContent = metric.label;
+
+            const valueEl = document.createElement("div");
+            valueEl.className = "metric-value";
+            if (metric.format === "usd") {
+              valueEl.textContent = formatterUSD.format(metric.value ?? 0);
+            } else if (metric.format === "number") {
+              valueEl.textContent = formatterNumber.format(metric.value ?? 0);
+            } else {
+              valueEl.textContent = metric.value ?? "";
+            }
+
+            metricEl.appendChild(labelEl);
+            metricEl.appendChild(valueEl);
+
+            if (metric.showTag) {
+              const positive = (metric.value ?? 0) >= 0;
+              const tagEl = document.createElement("div");
+              tagEl.className = `tag ${positive ? "positive" : "negative"}`;
+              tagEl.textContent = positive ? "Positive" : "Negative";
+              metricEl.appendChild(tagEl);
+            }
+
+            grid.appendChild(metricEl);
+          });
+
+          cardEl.appendChild(grid);
+          summaryGrid.appendChild(cardEl);
+        });
+      }
+
+      function renderTable(tableEl, rows, rowRenderer) {
+        const tbody = tableEl.querySelector("tbody");
+        tbody.innerHTML = "";
+        if (!rows.length) {
+          const tr = document.createElement("tr");
+          const td = document.createElement("td");
+          td.colSpan = tableEl.querySelectorAll("thead th").length;
+          td.textContent = "No data for the selected venue.";
+          td.style.textAlign = "center";
+          td.style.color = "var(--muted)";
+          td.style.padding = "24px 12px";
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+
+        rows.forEach((row) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = rowRenderer(row);
+          tbody.appendChild(tr);
+        });
+      }
+
+      function describeRange(durationMs) {
+        if (!durationMs || durationMs <= 0) {
+          return "Live snapshot";
+        }
+        const minutes = Math.round(durationMs / 60_000);
+        if (minutes < 60) {
+          return `Last ${minutes} min`;
+        }
+        const hours = Math.round(minutes / 60);
+        if (hours < 48) {
+          return `Last ${hours} h`;
+        }
+        const days = Math.round(hours / 24);
+        return `Last ${days} d`;
+      }
+
+      function renderEquityChart(series) {
+        latestSeries = series;
+        legendEl.innerHTML = "";
+
+        if (!equityCanvas) {
+          return;
+        }
+
+        const ctx = equityCanvas.getContext("2d");
+        if (!ctx) {
+          return;
+        }
+
+        const dpr = window.devicePixelRatio || 1;
+        const width = equityCanvas.clientWidth * dpr;
+        const height = equityCanvas.clientHeight * dpr;
+
+        if (width === 0 || height === 0) {
+          return;
+        }
+
+        equityCanvas.width = width;
+        equityCanvas.height = height;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.scale(dpr, dpr);
+
+        const chartWidth = equityCanvas.clientWidth;
+        const chartHeight = equityCanvas.clientHeight;
+        ctx.clearRect(0, 0, chartWidth, chartHeight);
+
+        if (!series || !series.length) {
+          subtitleEl.textContent = "No equity history yet.";
+          return;
+        }
+
+        const padding = { left: 60, right: 24, top: 24, bottom: 40 };
+        const usableWidth = chartWidth - padding.left - padding.right;
+        const usableHeight = chartHeight - padding.top - padding.bottom;
+        if (usableWidth <= 0 || usableHeight <= 0) {
+          return;
+        }
+
+        const timestamps = [];
+        const equityValues = [];
+
+        series.forEach((line) => {
+          line.points.forEach((point) => {
+            const ts = new Date(point.timestamp).getTime();
+            if (!Number.isNaN(ts)) {
+              timestamps.push(ts);
+              equityValues.push(point.equity_usd);
+            }
+          });
+        });
+
+        if (!timestamps.length || !equityValues.length) {
+          subtitleEl.textContent = "Waiting for first equity snapshot...";
+          return;
+        }
+
+        const xMin = Math.min(...timestamps);
+        const xMax = Math.max(...timestamps);
+        const yMinRaw = Math.min(...equityValues);
+        const yMaxRaw = Math.max(...equityValues);
+        const yPadding = (yMaxRaw - yMinRaw) * 0.1 || Math.max(1, Math.abs(yMaxRaw) * 0.1) || 10;
+        const yMin = yMinRaw - yPadding;
+        const yMax = yMaxRaw + yPadding;
+        const xRange = xMax - xMin || 1;
+        const yRange = yMax - yMin || 1;
+
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padding.left, padding.top);
+        ctx.lineTo(padding.left, chartHeight - padding.bottom);
+        ctx.lineTo(chartWidth - padding.right, chartHeight - padding.bottom);
+        ctx.stroke();
+
+        const yTicks = 4;
+        ctx.font = "12px 'Inter', sans-serif";
+        ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i <= yTicks; i += 1) {
+          const ratio = i / yTicks;
+          const value = yMin + yRange * (1 - ratio);
+          const y = padding.top + usableHeight * ratio;
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+          ctx.beginPath();
+          ctx.moveTo(padding.left, y);
+          ctx.lineTo(chartWidth - padding.right, y);
+          ctx.stroke();
+          ctx.fillText(formatterUSD.format(value), 8, y);
+        }
+
+        const xTicks = Math.min(4, timestamps.length - 1);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillStyle = "rgba(148, 163, 184, 0.65)";
+        for (let i = 0; i <= xTicks; i += 1) {
+          const ratio = xTicks ? i / xTicks : 0;
+          const ts = new Date(xMin + xRange * ratio);
+          const x = padding.left + usableWidth * ratio;
+          ctx.fillText(
+            ts.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            x,
+            chartHeight - padding.bottom + 24,
+          );
+        }
+
+        series.forEach((line) => {
+          const color = getLineColor(line.venue);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = line.venue === "total" ? 2.5 : 2;
+          ctx.beginPath();
+          let started = false;
+
+          line.points.forEach((point) => {
+            const ts = new Date(point.timestamp).getTime();
+            if (Number.isNaN(ts)) {
+              return;
+            }
+            const x = padding.left + ((ts - xMin) / xRange) * usableWidth;
+            const y =
+              padding.top + (1 - (point.equity_usd - yMin) / yRange) * usableHeight;
+            if (!started) {
+              ctx.moveTo(x, y);
+              started = true;
+            } else {
+              ctx.lineTo(x, y);
+            }
+          });
+
+          ctx.stroke();
+
+          const lastPoint = line.points[line.points.length - 1];
+          if (lastPoint) {
+            const ts = new Date(lastPoint.timestamp).getTime();
+            if (!Number.isNaN(ts)) {
+              const x = padding.left + ((ts - xMin) / xRange) * usableWidth;
+              const y =
+                padding.top + (1 - (lastPoint.equity_usd - yMin) / yRange) * usableHeight;
+              ctx.fillStyle = color;
+              ctx.beginPath();
+              ctx.arc(x, y, 3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          const legendItem = document.createElement("div");
+          legendItem.className = "legend-item";
+          const colorChip = document.createElement("span");
+          colorChip.className = "legend-color";
+          colorChip.style.background = color;
+          const label = document.createElement("span");
+          const latest = line.points[line.points.length - 1];
+          label.textContent = latest
+            ? `${line.label} · ${formatterUSD.format(latest.equity_usd)}`
+            : line.label;
+          legendItem.appendChild(colorChip);
+          legendItem.appendChild(label);
+          legendEl.appendChild(legendItem);
+        });
+
+        subtitleEl.textContent = `${describeRange(xRange)} · ${series.length} stream${
+          series.length === 1 ? "" : "s"
+        }`;
+      }
+
+      async function refresh() {
+        if (state.refreshing) {
+          return;
+        }
+        state.refreshing = true;
+        try {
+          const summary = await fetchJSON("/metrics/summary");
+          renderSummary(summary);
+
+          const venueQuery = state.currentVenue
+            ? `?venue=${encodeURIComponent(state.currentVenue)}`
+            : "";
+
+          const [positions, trades, equitySeries] = await Promise.all([
+            fetchJSON(`/metrics/open-positions${venueQuery}`),
+            fetchJSON(`/metrics/recent-trades${venueQuery}`),
+            fetchJSON(`/metrics/equity-series${venueQuery}`),
+          ]);
+
+          renderTable(
+            positionsTable,
+            positions,
+            (p) => `
+              <td>${p.venue}</td>
+              <td>${p.symbol}</td>
+              <td>${p.direction}</td>
+              <td>${formatterNumber.format(p.size)}</td>
+              <td>${formatterUSD.format(p.entry_price)}</td>
+              <td>${formatterUSD.format(p.mark_price)}</td>
+              <td class="${p.pnl >= 0 ? "positive" : "negative"}">${formatterUSD.format(p.pnl)}</td>
+            `,
+          );
+
+          renderTable(
+            tradesTable,
+            trades,
+            (t) => `
+              <td>${t.venue}</td>
+              <td>${t.symbol}</td>
+              <td>${t.side}</td>
+              <td>${formatterNumber.format(t.size)}</td>
+              <td>${formatterUSD.format(t.price)}</td>
+              <td>${formatterUSD.format(t.fee)}</td>
+              <td>${new Date(t.timestamp).toLocaleString()}</td>
+            `,
+          );
+
+          const seriesSorted = state.currentVenue
+            ? equitySeries
+            : [...equitySeries].sort((a, b) => {
+                if (a.venue === "total") return 1;
+                if (b.venue === "total") return -1;
+                return a.label.localeCompare(b.label);
+              });
+
+          renderEquityChart(seriesSorted);
+        } catch (err) {
+          console.error("Dashboard refresh failed", err);
+        } finally {
+          state.refreshing = false;
+        }
+      }
+
+      // Check if multi-LLM mode is enabled and redirect
+      async function checkMultiLLM() {
+        try {
+          const response = await fetch("/multi-llm/enabled");
+          const data = await response.json();
+          if (data.enabled) {
+            // Redirect to multi-LLM dashboard
+            window.location.href = "/dashboard/multi-llm.html";
+          }
+        } catch (error) {
+          // Multi-LLM endpoint not available, continue with standard dashboard
+          console.log("Multi-LLM mode not available, using standard dashboard");
+        }
+      }
+
+      checkMultiLLM();
+      refresh();
+      setInterval(refresh, 15_000);
+      window.addEventListener("resize", () => renderEquityChart(latestSeries));
+    </script>
+  </body>
+</html>
